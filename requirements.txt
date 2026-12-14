@@ -1,0 +1,9 @@
+fastapi==0.168.0
+httpx==0.29.0
+kafka-python==3.0.13
+numpy==2.5.5
+scikit-learn==1.10.0
+uvicorn[standard]==0.56.0
+# The Linux CPU build avoids several hundred MB of GPU libraries.
+xgboost-cpu==3.4.1; sys_platform == "linux"
+xgboost==3.4.1; sys_platform != "linux"

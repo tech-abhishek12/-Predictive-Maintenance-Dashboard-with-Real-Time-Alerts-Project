@@ -1,0 +1,113 @@
+name: predictive-maintenance
+
+x-app: &app
+  build: .
+  image: predictive-maintenance:latest
+  restart: unless-stopped
+  volumes:
+    - models:/app/models
+  depends_on: &app-depends
+    create-topics:
+      condition: service_completed_successfully
+    trainer:
+      condition: service_completed_successfully
+
+services:
+  kafka:
+    image: apache/kafka:3.9.1
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_MS: 3600000
+      KAFKA_LOG_ROLL_MS: 600000
+    healthcheck:
+      test: /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  create-topics:
+    image: apache/kafka:3.9.1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        for topic in sensor-readings predictions machine-events; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 \
+            --create --if-not-exists --topic "$$topic" --partitions 3 --replication-factor 1
+        done
+
+  # Runs once. Skips training when the volume already holds a model.
+  trainer:
+    <<: *app
+    restart: "no"
+    depends_on: {}
+    command: python -m pdm.train --if-missing
+
+  producer:
+    <<: *app
+    command: python -m pdm.producer
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MACHINE_COUNT: ${MACHINE_COUNT:-12}
+      TICK_SECONDS: ${TICK_SECONDS:-1.0}
+    # Start last, so that the scorer is ready for the first burst of readings.
+    depends_on:
+      <<: *app-depends
+      scorer:
+        condition: service_started
+
+  scorer:
+    <<: *app
+    command: python -m pdm.scorer
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      ALERT_THRESHOLD: ${ALERT_THRESHOLD:-0.7}
+      ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+      # Emails go to the local Mailpit inbox unless .env names a real server.
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-alerts@example.com}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-maintenance@example.com}
+
+  dashboard:
+    <<: *app
+    command: python -m pdm.web
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      WEB_HOST: 0.0.0.0
+      ALERT_THRESHOLD: ${ALERT_THRESHOLD:-0.7}
+      TICK_SECONDS: ${TICK_SECONDS:-1.0}
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: python -c "import urllib.request as r; r.urlopen('http://localhost:8000/api/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mailpit:
+    image: axllent/mailpit:v1.30
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  models:

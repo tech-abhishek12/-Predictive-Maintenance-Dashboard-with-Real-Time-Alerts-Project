@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Predictive maintenance</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="page-header">
+    <div>
+      <h1>Predictive maintenance</h1>
+      <p class="muted" id="clock">Waiting for data</p>
+    </div>
+    <p id="connection" class="connection" role="status">Connecting</p>
+  </header>
+
+  <main>
+    <section class="kpis" aria-label="Fleet summary">
+      <div class="card kpi"><span>Machines monitored</span><strong id="kpi-machines">–</strong></div>
+      <div class="card kpi"><span>Active alerts</span><strong id="kpi-alerts">–</strong></div>
+      <div class="card kpi"><span>Failures warned in advance</span><strong id="kpi-warned">–</strong></div>
+      <div class="card kpi"><span>Readings per second</span><strong id="kpi-rate">–</strong></div>
+    </section>
+
+    <div class="layout">
+      <section class="card fleet" aria-labelledby="fleet-title">
+        <h2 id="fleet-title">Fleet</h2>
+        <p class="muted">Failure probability, next 24 h</p>
+        <ul id="fleet"></ul>
+      </section>
+
+      <section class="detail" aria-labelledby="machine-title">
+        <div class="toolbar">
+          <h2 id="machine-title">–</h2>
+          <span id="machine-status" class="status"></span>
+          <label>Range
+            <select id="range">
+              <option value="12">Last 12 h</option>
+              <option value="24">Last 24 h</option>
+              <option value="72" selected>Last 3 days</option>
+            </select>
+          </label>
+          <label><input type="checkbox" id="show-table"> Show as table</label>
+        </div>
+        <p id="quality" class="quality" hidden></p>
+
+        <div id="charts">
+          <div class="row">
+            <div class="card" id="risk-chart"></div>
+            <div class="card">
+              <h3>What drives the current risk</h3>
+              <p class="muted">Effect of each sensor on the prediction (log-odds)</p>
+              <ul id="drivers" class="drivers"></ul>
+            </div>
+          </div>
+          <div class="sensor-grid" id="sensor-charts"></div>
+        </div>
+        <div class="card table-wrap" id="table-wrap" hidden><table id="table"></table></div>
+      </section>
+    </div>
+
+    <div class="row">
+      <section class="card">
+        <h2>Event log</h2>
+        <ol id="events" class="events"><li class="muted">No events yet</li></ol>
+      </section>
+      <section class="card">
+        <h2>Model quality</h2>
+        <p class="muted" id="model-info"></p>
+        <div class="table-wrap"><table id="model-table"></table></div>
+        <p id="model-alerts"></p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
